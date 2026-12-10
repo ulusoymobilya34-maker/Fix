@@ -1,47 +1,26 @@
-name: RTL 66 Player APK Oluştur
-
-on:
-  push:
-  pull_request:
-  workflow_dispatch:
-
-jobs:
-  build:
-    name: oluştur
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
-        with:
-          distribution: 'temurin'
-          java-version: '17'
-
-      - name: Setup Gradle 8.9
-        uses: gradle/actions/setup-gradle@v6
-        with:
-          gradle-version: '8.9'
-
-      - name: Accept Android SDK Licenses
+- name: Configure Gradle Maven Central Mirror
         run: |
-          SDK_MANAGER=$(command -v sdkmanager || echo "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager")
-          yes | "$SDK_MANAGER" --licenses || true
+          mkdir -p ~/.gradle/init.d
+          cat << 'EOF' > ~/.gradle/init.d/mirror.gradle
+          def mirrorUrl = 'https://maven-central.storage-download.googleapis.com/maven2/'
 
-      - name: Build Debug APK
-        run: |
-          if [ -f "./gradlew" ]; then
-            chmod +x ./gradlew
-            ./gradlew assembleDebug --stacktrace
-          else
-            gradle assembleDebug --stacktrace
-          fi
+          def addMirrorFirst = { RepositoryHandler repos ->
+              if (!repos.isEmpty()) {
+                  def mirror = repos.maven { url = mirrorUrl }
+                  repos.remove(mirror)
+                  repos.addFirst(mirror)
+              }
+          }
 
-      - name: Upload Debug APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: RTL66-Player-Debug-APK
-          path: "**/build/outputs/apk/debug/*.apk"
-          if-no-files-found: error
+          settingsEvaluated { settings ->
+              addMirrorFirst(settings.pluginManagement.repositories)
+              addMirrorFirst(settings.dependencyResolutionManagement.repositories)
+          }
+
+          allprojects {
+              afterEvaluate {
+                  addMirrorFirst(buildscript.repositories)
+                  addMirrorFirst(repositories)
+              }
+          }
+          EOF
