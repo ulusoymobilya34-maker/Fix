@@ -1,64 +1,13 @@
-name: Build RTL 66 Player APK
-
-on:
-  push:
-    branches: [ "main", "master", "ana" ]
-  pull_request:
-    branches: [ "main", "master", "ana" ]
-  workflow_dispatch:
-
-jobs:
-  build:
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
-        with:
-          distribution: "temurin"
-          java-version: "17"
-
-      - name: Install Android SDK & Accept Licenses
-        run: |
-          set -euo pipefail
-          SDK_DIR="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
-          mkdir -p "$SDK_DIR/cmdline-tools"
-
-          if [ ! -x "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" ]; then
-            curl -sSL "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip" -o /tmp/cmdlinetools.zip
-            unzip -q /tmp/cmdlinetools.zip -d /tmp/cmdlinetools_tmp
-            rm -rf "$SDK_DIR/cmdline-tools/latest"
-            mv /tmp/cmdlinetools_tmp/cmdline-tools "$SDK_DIR/cmdline-tools/latest"
-          fi
-
-          (yes || true) | "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_DIR" --licenses >/dev/null
-          "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_DIR" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
-
-          echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
-          echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
-          echo "sdk.dir=$SDK_DIR" > local.properties
-
       - name: Build Debug APK
         run: |
           set -euo pipefail
-          if [ -f "./gradlew" ]; then
-            chmod +x ./gradlew
-            ./gradlew assembleDebug --console=plain 2>&1 | tee /tmp/build.log || true
-            echo "=== HATA OZETI ==="
-            grep -E "FAILURE:|Execution failed|error:|Caused by:|Could not" /tmp/build.log | head -n 25 || true
-            exit 1
-          else
-            echo "Gradle veya gradlew bulunamadi."
-            exit 1
+          if [ ! -f "./gradlew" ]; then
+            echo "gradlew bulunamadi, wrapper olusturuluyor..."
+            if ! command -v gradle >/dev/null 2>&1; then
+              sudo apt-get update -y >/dev/null
+              sudo apt-get install -y gradle >/dev/null
+            fi
+            gradle wrapper --gradle-version 8.7 --distribution-type bin
           fi
-
-      - name: Upload Debug APK
-        uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: RTL66Player-debug-apk
-          path: "**/build/outputs/apk/debug/*.apk"
-          if-no-files-found: warn
+          chmod +x ./gradlew
+          ./gradlew assembleDebug --console=plain
